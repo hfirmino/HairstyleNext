@@ -1,6 +1,7 @@
 import type { FaceLandmarker, ImageSegmenter } from "@mediapipe/tasks-vision";
 import { type HiddenFace, type Pixels, type Point, hideFace, restoreFace } from "./face-mask.ts";
 import { type Box, hairBox, isolateHair } from "./example-hair.ts";
+import { type Head, type Transform, findPiece, fitHair, placePiece, readHead } from "./hair-fit.ts";
 
 /** Problema com a fotografia ou o dispositivo, com uma mensagem para mostrar à pessoa. */
 export class FaceError extends Error {}
@@ -127,4 +128,50 @@ export async function isolate(photo: Blob): Promise<Blob> {
   } finally {
     image.close();
   }
+}
+
+/** Prepara a fotografia para lhe encaixar cortes neste dispositivo. Serve para vários cortes. */
+export async function prepareHead(photo: Blob): Promise<Head> {
+  const detector = await loadDetector();
+  const pixels = await read(photo);
+  const faces = findFaces(detector, pixels);
+  if (!faces.length) throw new FaceError("Não encontrei uma cara nesta fotografia. Escolhe uma de frente, com boa luz.");
+  if (faces.length > 1) throw new FaceError("Há mais do que uma cara na moldura. Aproxima para ficar só uma.");
+  const head = readHead(pixels, classify(detector, pixels), faces[0]);
+  if (!head) throw new FaceError("A cara está demasiado pequena. Aproxima a moldura.");
+  return head;
+}
+
+async function openPiece(path: string): Promise<ImageBitmap> {
+  const response = await fetch(path);
+  if (!response.ok) throw new FaceError("Não consegui abrir o desenho deste corte. Tenta de novo.");
+  return createImageBitmap(await response.blob());
+}
+
+/** Acima disto nota-se bem que o fundo e a roupa por trás do cabelo antigo foram inventados. */
+const MUCH_INVENTED = 2.5;
+
+/** Encaixa um corte do catálogo sem enviar nada: só descarrega o recorte do cabelo, igual para toda a gente. */
+export async function tryOn(head: Head, id: string): Promise<{ image: Blob; invented: boolean }> {
+  const piece = findPiece(id);
+  if (!piece) throw new FaceError("Este corte só está disponível nos modos que usam a OpenAI.");
+  const [hair, skin] = await Promise.all([openPiece(`/hair/${id}.webp`), openPiece(`/hair/${id}-skin.webp`)]);
+  const { width, height } = head.photo;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d", { willReadFrequently: true })!;
+  context.imageSmoothingQuality = "high";
+  const [pieceWidth, pieceHeight] = [hair.width, hair.height];
+  const place: Transform = placePiece(piece, pieceWidth, pieceHeight, head.landmarks);
+  const draw = (image: ImageBitmap): Pixels => {
+    context.resetTransform();
+    context.clearRect(0, 0, width, height);
+    context.setTransform(...place);
+    context.drawImage(image, 0, 0, pieceWidth, pieceHeight);
+    image.close();
+    return context.getImageData(0, 0, width, height);
+  };
+  const { image, invented } = fitHair(head, piece, draw(hair), draw(skin));
+  return { image: await write(image), invented: invented > MUCH_INVENTED };
 }
