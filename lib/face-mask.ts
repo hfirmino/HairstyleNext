@@ -5,18 +5,18 @@
  * de "chroma key": onde ainda se vê a cor lisa volta a cara original, e onde há cabelo fica o cabelo novo.
  */
 type Plane = Float32Array<ArrayBuffer>;
-type Point = { x: number; y: number };
+export type Point = { x: number; y: number };
 export type Pixels = { data: Uint8ClampedArray; width: number; height: number };
 
 /** Classes do modelo selfie_multiclass_256x256. */
-const HAIR = 1;
-const FACE_SKIN = 3;
+export const HAIR = 1;
+export const FACE_SKIN = 3;
 const ACCESSORIES = 5;
 /** Pontos do modelo face_landmarker: centro das íris e ponta do queixo. */
-const RIGHT_IRIS = 468;
-const LEFT_IRIS = 473;
+export const RIGHT_IRIS = 468;
+export const LEFT_IRIS = 473;
 const CHIN = 152;
-const LANDMARKS = 478;
+export const LANDMARKS = 478;
 /** Distância entre os olhos, em píxeis, para a qual as margens foram afinadas. */
 const REFERENCE_EYES = 225;
 const MAX_FOREHEAD_HAIR = 0.4;
@@ -74,7 +74,7 @@ function distanceTo(marked: ArrayLike<number>, width: number, height: number): P
 }
 
 /** Desfoque quase gaussiano: três médias móveis em cada direcção. */
-function blur(source: Plane, width: number, height: number, sigma: number): Plane {
+export function blur(source: Plane, width: number, height: number, sigma: number): Plane {
   const radius = Math.max(1, Math.round(sigma));
   const size = 2 * radius + 1;
   let from = source;
@@ -165,7 +165,7 @@ function median(values: number[]): number {
 }
 
 /** Contorno convexo de um conjunto de pontos. */
-function hull(points: Point[]): Point[] {
+export function hull(points: Point[]): Point[] {
   const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
   const half = (list: Point[]) => {
     const line: Point[] = [];
@@ -182,7 +182,7 @@ function hull(points: Point[]): Point[] {
   return [...half(sorted), ...half(sorted.reverse())];
 }
 
-const insideHull = (outline: Point[], x: number, y: number) =>
+export const insideHull = (outline: Point[], x: number, y: number) =>
   outline.every((a, i) => {
     const b = outline[(i + 1) % outline.length];
     return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) >= 0;

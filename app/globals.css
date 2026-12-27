@@ -95,10 +95,16 @@ legend { padding: 0 0 8px; font-weight: 700; }
 .cut:has(input:disabled) { opacity: 0.55; cursor: default; }
 .cut input { flex: none; width: 22px; height: 22px; margin: 0; }
 .avatar { flex: none; width: 60px; border-radius: 8px; background: var(--ground); }
+.example { padding-bottom: 12px; }
+.cut img { flex: none; width: 60px; aspect-ratio: 4 / 5; border-radius: 8px; object-fit: cover; }
+.example ~ button { margin-top: 4px; }
+.cuts > .hint + button { margin-top: 12px; }
 .cut span { flex: 1; display: grid; }
 .cut em { color: var(--red); font-size: 15px; font-style: normal; font-weight: 600; }
 
-details img { display: block; width: 160px; margin-top: 10px; border-radius: 8px; }
+.sent { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+figure { width: 120px; margin: 0; font-size: 15px; }
+figure img { display: block; width: 100%; border-radius: 8px; }
 summary { min-height: 44px; align-content: center; font-weight: 600; cursor: pointer; }
 
 .comparison { display: grid; gap: 14px; scroll-margin-top: 16px; }
