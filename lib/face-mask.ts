@@ -41,12 +41,17 @@ export type HiddenFace = {
 
 const clamp01 = (value: number) => (value < 0 ? 0 : value > 1 ? 1 : value);
 
-/** Distância aproximada de cada píxel ao píxel marcado mais próximo. */
-function distanceTo(marked: ArrayLike<number>, width: number, height: number): Plane {
+/** Distância aproximada de cada píxel ao píxel marcado mais próximo; `nearest` recebe o índice desse píxel. */
+function distanceTo(marked: ArrayLike<number>, width: number, height: number, nearest?: Int32Array): Plane {
   const d = new Float32Array(width * height);
-  for (let i = 0; i < d.length; i++) d[i] = marked[i] ? 0 : 1e6;
+  for (let i = 0; i < d.length; i++) {
+    d[i] = marked[i] ? 0 : 1e6;
+    if (nearest) nearest[i] = i;
+  }
   const near = (i: number, j: number, step: number) => {
-    if (d[j] + step < d[i]) d[i] = d[j] + step;
+    if (d[j] + step >= d[i]) return;
+    d[i] = d[j] + step;
+    if (nearest) nearest[i] = nearest[j];
   };
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -293,7 +298,7 @@ export function hideFace(photo: Pixels, classes: Uint8Array, landmarks: Point[])
   const clean = new Float32Array(n);
   const removed = new Float32Array(n);
   for (let i = 0; i < n; i++) {
-    const reach = down[i] < 0 ? 12 : down[i] < 0.5 ? 8 : 0;
+    const reach = down[i] < 0 ? 16 : down[i] < 0.5 ? 8 : 0;
     if (hairDistance[i] <= reach * unit && kinds[i] !== ACCESSORIES) removed[i] = 1;
     else if (kinds[i] === FACE_SKIN && faceDistance[i] < -6 * unit && hairDistance[i] > 18 * unit) {
       clean[i] = down[i] < -0.2 ? 1 : down[i] > 0.25 && down[i] < 0.5 ? 0.01 : 0;
@@ -368,6 +373,24 @@ export function restoreFace(hidden: HiddenFace, result: Pixels): Pixels | null {
 
   // Abaixo dos olhos a forma é maior do que a cara. O que sobra à volta é preenchido com o fundo da própria
   // fotografia, onde a IA não o mudou, ou com o cabelo novo.
+  // Reflecte o que está logo a seguir à margem da forma, para o cabelo continuar com madeixas e não com um borrão.
+  const nearest = new Int32Array(n);
+  distanceTo(known, w, h, nearest);
+  const mirrored = (plane: Plane, x: number, y: number) => {
+    const i = y * w + x;
+    const px = nearest[i] % w;
+    const py = Math.floor(nearest[i] / w);
+    const mx = Math.min(w - 1, Math.max(0, Math.round(px + (px - x) * 0.35)));
+    const my = Math.min(h - 1, Math.max(0, Math.round(py + (py - y) * 0.35)));
+    const j = my * w + mx;
+    return known[j] ? plane[j] : plane[nearest[i]];
+  };
+  const filled = generated.map((plane) => {
+    const out = new Float32Array(n);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[y * w + x] = mirrored(plane, x, y);
+    return blur(out, w, h, 1);
+  });
+
   const off = flatDistance.map((d) => (d > 6 * unit ? 1 : 0));
   const difference = new Float32Array(n);
   const soft = [...generated, ...original].map((plane) => blur(plane, w, h, 3));
@@ -381,7 +404,7 @@ export function restoreFace(hidden: HiddenFace, result: Pixels): Pixels | null {
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
       const j = ((y + top) * result.width + x + left) * 4;
-      const unchanged = clamp01((same[i] - 0.45) / 0.2);
+      const unchanged = clamp01((same[i] - 0.65) / 0.2);
       const loose = clamp01((3 * unit + 4 - faceDistance[i]) / 8);
       const tight = clamp01((5 - 6 * unit - faceDistance[i]) / 10);
       const own = loose * unchanged + tight * (1 - unchanged);
@@ -393,7 +416,7 @@ export function restoreFace(hidden: HiddenFace, result: Pixels): Pixels | null {
       const edge = clamp01((9 * unit - flatDistance[i]) / 3) * level * clamp01((faceDistance[i] + 15 * unit) / 4);
       for (let c = 0; c < 3; c++) {
         const front = generated[c][i] + share[i] * (plate[c][i] - key[c]);
-        const back = original[c][i] * unchanged + around[c][i] * (1 - unchanged);
+        const back = original[c][i] * unchanged + filled[c][i] * (1 - unchanged);
         const side = original[c][i] * own + back * (1 - own);
         data[j + c] = front * (1 - edge) + side * edge;
       }
