@@ -4,21 +4,21 @@
  * A cara é trocada por uma forma lisa de cor única. A IA mantém essa forma, e por isso ela serve depois
  * de "chroma key": onde ainda se vê a cor lisa volta a cara original, e onde há cabelo fica o cabelo novo.
  */
-type Plane = Float32Array<ArrayBuffer>;
+export type Plane = Float32Array<ArrayBuffer>;
 export type Point = { x: number; y: number };
 export type Pixels = { data: Uint8ClampedArray; width: number; height: number };
 
 /** Classes do modelo selfie_multiclass_256x256. */
 export const HAIR = 1;
 export const FACE_SKIN = 3;
-const ACCESSORIES = 5;
+export const ACCESSORIES = 5;
 /** Pontos do modelo face_landmarker: centro das íris e ponta do queixo. */
 export const RIGHT_IRIS = 468;
 export const LEFT_IRIS = 473;
 const CHIN = 152;
 export const LANDMARKS = 478;
 /** Distância entre os olhos, em píxeis, para a qual as margens foram afinadas. */
-const REFERENCE_EYES = 225;
+export const REFERENCE_EYES = 225;
 const MAX_FOREHEAD_HAIR = 0.4;
 
 export type HiddenFace = {
@@ -42,7 +42,7 @@ export type HiddenFace = {
 const clamp01 = (value: number) => (value < 0 ? 0 : value > 1 ? 1 : value);
 
 /** Distância aproximada de cada píxel ao píxel marcado mais próximo; `nearest` recebe o índice desse píxel. */
-function distanceTo(marked: ArrayLike<number>, width: number, height: number, nearest?: Int32Array): Plane {
+export function distanceTo(marked: ArrayLike<number>, width: number, height: number, nearest?: Int32Array): Plane {
   const d = new Float32Array(width * height);
   for (let i = 0; i < d.length; i++) {
     d[i] = marked[i] ? 0 : 1e6;
@@ -145,7 +145,7 @@ function enlarge(small: Plane, width: number, height: number): Plane {
 }
 
 /** Espalha os valores conhecidos (peso > 0) pelos vizinhos; os alcances maiores só contam onde faltam os menores. */
-function spread(values: Plane[], weight: Plane, width: number, height: number, reach: number[]): Plane[] {
+export function spread(values: Plane[], weight: Plane, width: number, height: number, reach: number[]): Plane[] {
   const w = Math.ceil(width / SCALE);
   const h = Math.ceil(height / SCALE);
   const mix = (small: Plane) => {

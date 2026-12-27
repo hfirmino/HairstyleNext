@@ -1,7 +1,7 @@
 export type Gender = "homem" | "mulher";
 export type Length = "curto" | "medio" | "comprido";
 
-export type Age = "adulto" | "idoso";
+export type Age = "crianca" | "adulto" | "idoso";
 
 export type Haircut = {
   id: string;
@@ -25,8 +25,12 @@ export const LENGTHS: { id: Length; name: string }[] = [
   { id: "comprido", name: "Comprido" },
 ];
 
-/** Sem crianças: a OpenAI não aceita dados de menores de 13 anos sem retenção zero de dados. */
+/**
+ * As fotografias de crianças nunca são enviadas: a OpenAI não aceita dados de menores de 13 anos sem retenção zero de
+ * dados. Por isso, os cortes para crianças têm de ter um recorte em hair-pieces.json.
+ */
 export const AGES: { id: Age; name: string }[] = [
+  { id: "crianca", name: "Criança" },
   { id: "adulto", name: "Adulto" },
   { id: "idoso", name: "Idoso" },
 ];
@@ -38,7 +42,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Muito curto, igual em toda a cabeça",
     gender: "homem",
     length: "curto",
-    ages: ["adulto", "idoso"],
+    ages: ["crianca", "adulto", "idoso"],
     prompt:
       "a very short, even buzz cut, about 6 mm long all over",
   },
@@ -48,7 +52,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Curto em cima, mais curto dos lados",
     gender: "homem",
     length: "curto",
-    ages: ["adulto", "idoso"],
+    ages: ["crianca", "adulto", "idoso"],
     prompt:
       "a classic crew cut, about 2 cm long on top, slightly longer at the front, with short tapered sides",
   },
@@ -58,7 +62,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Penteado para o lado, com os lados em degradé",
     gender: "homem",
     length: "curto",
-    ages: ["adulto", "idoso"],
+    ages: ["crianca", "adulto", "idoso"],
     prompt:
       "a classic side part, about 6 cm long on top and combed to the side, with a mid fade on the sides",
   },
@@ -68,7 +72,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Curto e discreto, sem lados rapados",
     gender: "homem",
     length: "curto",
-    ages: ["adulto", "idoso"],
+    ages: ["crianca", "adulto", "idoso"],
     prompt:
       "a classic short men's scissor cut, about 4 cm long on top with a neat side part, and softly tapered sides without a skin fade",
   },
@@ -78,7 +82,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Textura em cima e franja curta e direita",
     gender: "homem",
     length: "curto",
-    ages: ["adulto"],
+    ages: ["crianca", "adulto"],
     prompt:
       "a textured French crop with a short, blunt fringe on the forehead and a mid skin fade on the sides",
   },
@@ -88,7 +92,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Volume à frente, penteado para cima",
     gender: "homem",
     length: "curto",
-    ages: ["adulto"],
+    ages: ["crianca", "adulto"],
     prompt:
       "a modern quiff, about 7 cm long on top and swept up and back with volume at the front, with short tapered sides",
   },
@@ -108,7 +112,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Risco ao meio, a cair dos dois lados",
     gender: "homem",
     length: "medio",
-    ages: ["adulto"],
+    ages: ["crianca", "adulto"],
     prompt:
       "a men's curtain haircut with a centre part, the front falling to the cheekbones on both sides, and the ears partly covered",
   },
@@ -118,7 +122,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Pelas orelhas, penteado para trás",
     gender: "homem",
     length: "medio",
-    ages: ["adulto", "idoso"],
+    ages: ["crianca", "adulto", "idoso"],
     prompt:
       "a medium-length men's flow haircut, covering the ears and swept back loosely with natural movement",
   },
@@ -128,7 +132,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Penteado, a tocar nas orelhas",
     gender: "homem",
     length: "medio",
-    ages: ["adulto", "idoso"],
+    ages: ["crianca", "adulto", "idoso"],
     prompt:
       "a neat medium-length men's haircut with a side part, combed to the side and just touching the tops of the ears",
   },
@@ -138,7 +142,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Desalinhado, com camadas e franja",
     gender: "homem",
     length: "medio",
-    ages: ["adulto", "idoso"],
+    ages: ["crianca", "adulto", "idoso"],
     prompt:
       "a medium-length men's shag with choppy layers, a loose fringe and messy texture, reaching the nape",
   },
@@ -158,7 +162,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Solto, com risco ligeiramente ao lado",
     gender: "homem",
     length: "comprido",
-    ages: ["adulto", "idoso"],
+    ages: ["crianca", "adulto", "idoso"],
     prompt:
       "men's shoulder-length hair worn loose, with a slightly off-centre part and light layers",
   },
@@ -168,7 +172,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Abaixo dos ombros, com ondas soltas",
     gender: "homem",
     length: "comprido",
-    ages: ["adulto", "idoso"],
+    ages: ["crianca", "adulto", "idoso"],
     prompt:
       "long men's hair falling below the shoulders, with loose natural waves and no fringe",
   },
@@ -198,7 +202,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Textura e franja de lado",
     gender: "mulher",
     length: "curto",
-    ages: ["adulto", "idoso"],
+    ages: ["crianca", "adulto", "idoso"],
     prompt:
       "a textured pixie cut, short at the back and sides, with a soft side-swept fringe",
   },
@@ -208,7 +212,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Franja comprida, a cobrir as orelhas",
     gender: "mulher",
     length: "curto",
-    ages: ["adulto", "idoso"],
+    ages: ["crianca", "adulto", "idoso"],
     prompt:
       "a long pixie cut that partly covers the ears, with a long side-swept fringe reaching the cheekbone",
   },
@@ -218,7 +222,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Entre o pixie e o bob, em camadas",
     gender: "mulher",
     length: "curto",
-    ages: ["adulto", "idoso"],
+    ages: ["crianca", "adulto", "idoso"],
     prompt:
       "a bixie cut, between a pixie and a bob, with feathered layers covering the ears and a short nape",
   },
@@ -228,7 +232,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Pela boca, com franja direita",
     gender: "mulher",
     length: "curto",
-    ages: ["adulto", "idoso"],
+    ages: ["crianca", "adulto", "idoso"],
     prompt:
       "a French bob ending at mouth level, with a straight fringe at the eyebrows",
   },
@@ -238,7 +242,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Volume em cima, nuca curta",
     gender: "mulher",
     length: "curto",
-    ages: ["adulto", "idoso"],
+    ages: ["crianca", "adulto", "idoso"],
     prompt:
       "a short layered women's cut with soft volume on top, light side-swept fringe and a neat tapered nape",
   },
@@ -248,7 +252,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Liso, com risco ao meio",
     gender: "mulher",
     length: "medio",
-    ages: ["adulto", "idoso"],
+    ages: ["crianca", "adulto", "idoso"],
     prompt:
       "a sleek, straight chin-length bob with a centre part and no fringe",
   },
@@ -258,7 +262,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Acima dos ombros, com ondas suaves",
     gender: "mulher",
     length: "medio",
-    ages: ["adulto", "idoso"],
+    ages: ["crianca", "adulto", "idoso"],
     prompt:
       "a long bob ending just above the shoulders, with soft loose waves and a slightly off-centre part",
   },
@@ -268,7 +272,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Camadas marcadas e franja aberta",
     gender: "mulher",
     length: "medio",
-    ages: ["adulto", "idoso"],
+    ages: ["crianca", "adulto", "idoso"],
     prompt:
       "a shoulder-grazing shag with choppy layers and wispy curtain bangs",
   },
@@ -278,7 +282,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Caracóis definidos, pelo queixo",
     gender: "mulher",
     length: "medio",
-    ages: ["adulto", "idoso"],
+    ages: ["crianca", "adulto", "idoso"],
     prompt:
       "a voluminous chin-length bob with well-defined curls",
   },
@@ -288,7 +292,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Abaixo dos ombros, risco ao meio",
     gender: "mulher",
     length: "comprido",
-    ages: ["adulto"],
+    ages: ["crianca", "adulto"],
     prompt:
       "long, straight, sleek hair falling below the shoulders, with a centre part and no fringe",
   },
@@ -298,7 +302,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Em camadas, com ondas soltas",
     gender: "mulher",
     length: "comprido",
-    ages: ["adulto", "idoso"],
+    ages: ["crianca", "adulto", "idoso"],
     prompt:
       "long layered hair falling below the shoulders, with loose natural waves",
   },
@@ -308,7 +312,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Camadas e franja a emoldurar a cara",
     gender: "mulher",
     length: "comprido",
-    ages: ["adulto", "idoso"],
+    ages: ["crianca", "adulto", "idoso"],
     prompt:
       "long layered hair falling below the shoulders, with face-framing curtain bangs parted in the middle",
   },
@@ -318,7 +322,7 @@ export const HAIRCUTS: Haircut[] = [
     detail: "Caracóis com volume",
     gender: "mulher",
     length: "comprido",
-    ages: ["adulto"],
+    ages: ["crianca", "adulto"],
     prompt:
       "long, voluminous hair falling below the shoulders, with well-defined curls",
   },
