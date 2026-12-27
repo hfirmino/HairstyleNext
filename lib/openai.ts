@@ -16,7 +16,7 @@ export class SimulationError extends Error {
 function buildPrompt(haircut: Haircut): string {
   return (
     `Edit this photo so the person has ${haircut.prompt}. Change only the hair on the head. ` +
-    "Keep the face, identity, expression, skin tone, facial hair, body, clothing, background, " +
+    "Keep the face, identity, apparent age, expression, skin tone, facial hair, body, clothing, background, " +
     "camera angle and framing exactly the same. Keep the person's natural hair colour. " +
     "Make the hairline, lighting and shadows look natural, like a real photograph."
   );

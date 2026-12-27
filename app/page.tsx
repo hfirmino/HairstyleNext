@@ -7,5 +7,5 @@ import { HAIRCUTS } from "../lib/haircuts.ts";
 export default async function Page() {
   const session = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!isSession(session)) return <Login configured={appPassword() !== null} />;
-  return <Simulator haircuts={HAIRCUTS.map(({ id, name, detail }) => ({ id, name, detail }))} />;
+  return <Simulator haircuts={HAIRCUTS.map(({ prompt, ...cut }) => cut)} />;
 }
