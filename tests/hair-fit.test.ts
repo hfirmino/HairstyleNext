@@ -66,6 +66,21 @@ test("troca o cabelo e deixa a cara e o fundo como estavam", () => {
   assert.ok(invented > 1);
 });
 
+test("mantém a pele original junto ao cabelo e dá textura à que inventa", () => {
+  // Testa sombreada para os lados e com poros, como numa fotografia real.
+  const shade = (x: number, y: number) => (1 - 0.18 * Math.abs(x - 200) / 90) * ((x * 7 + y * 13) % 5 < 2 ? 0.95 : 1);
+  const real = paint((x, y) =>
+    [...(isEye(x, y) ? [0, 255, 0] : inFace(x, y) ? SKIN.map((v) => v * shade(x, y)) : isOldHair(x, y) ? [40, 30, 30] : WALL), 255],
+  );
+  const bald = paint(() => [0, 0, 0, 0]);
+  const skin = paint((x, y) => (inFace(x, y, 40) ? [255, 255, 255, 255] : [0, 0, 0, 255]));
+  const { image } = fitHair(readHead(real, classes, landmarks)!, findPiece("bob")!, bald, skin);
+  for (const [x, y] of [[200, 200], [140, 230], [260, 230]]) near(at(image, x, y), at(real, x, y), 2);
+  const row = Array.from({ length: 40 }, (_, k) => at(image, 180 + k, 155)[1]);
+  const mean = row.reduce((sum, v) => sum + v, 0) / row.length;
+  assert.ok(row.some((v) => Math.abs(v - mean) > 1.5), "a pele inventada ficou lisa");
+});
+
 test("recusa fotografias sem cara ou com a cara pequena demais", () => {
   assert.equal(readHead(photo, classes, []), null);
   assert.equal(readHead(photo, classes, landmarks.map((p) => ({ x: p.x / 4, y: p.y / 4 }))), null);
