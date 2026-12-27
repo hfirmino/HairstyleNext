@@ -96,6 +96,9 @@ legend { padding: 0 0 8px; font-weight: 700; }
 .cut span { flex: 1; display: grid; }
 .cut em { color: var(--red); font-size: 15px; font-style: normal; font-weight: 600; }
 
+details img { display: block; width: 160px; margin-top: 10px; border-radius: 8px; }
+summary { min-height: 44px; align-content: center; font-weight: 600; cursor: pointer; }
+
 .comparison { display: grid; gap: 14px; scroll-margin-top: 16px; }
 h2 { margin: 0; font-size: 28px; line-height: 1.1; }
 .comparison ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 50% - 8px), 1fr)); gap: 24px 16px; margin: 0; padding: 0; list-style: none; }

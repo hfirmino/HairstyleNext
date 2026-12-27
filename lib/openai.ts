@@ -13,12 +13,15 @@ export class SimulationError extends Error {
   }
 }
 
+/** A cara chega tapada por uma forma lisa, que o browser usa depois para repor a original (ver face-mask.ts). */
 function buildPrompt(haircut: Haircut): string {
   return (
-    `Edit this photo so the person has ${haircut.prompt}. Change only the hair on the head. ` +
-    "Keep the face, identity, apparent age, expression, skin tone, facial hair, body, clothing, background, " +
-    "camera angle and framing exactly the same. Keep the person's natural hair colour. " +
-    "Make the hairline, lighting and shadows look natural, like a real photograph."
+    "The photo shows a person whose whole face has been hidden for privacy behind a flat, featureless, single-colour shape. " +
+    `Give this person ${haircut.prompt}. Change only the hair on the head. ` +
+    "The flat shape stands exactly where the face, ears and beard are: keep it flat, featureless and the same colour, size " +
+    "and position, and do NOT draw eyes, nose, mouth, beard or glasses. The hair grows from the top edge of the shape, like " +
+    "a natural hairline, and may fall in front of the shape where the haircut requires it. Keep the body, clothing, " +
+    "background, camera angle and framing exactly the same. Keep the person's natural hair colour. Photorealistic hair, same lighting."
   );
 }
 

@@ -1,17 +1,20 @@
 "use client";
 
 import { type ChangeEvent, useRef, useState } from "react";
+import { FaceError, hide, loadDetector, restore } from "../lib/face.ts";
+import type { HiddenFace } from "../lib/face-mask.ts";
 import { AGES, type Age, GENDERS, type Gender, type Haircut, LENGTHS, type Length } from "../lib/haircuts.ts";
 import { Camera } from "./camera.tsx";
 import { Framer } from "./framer.tsx";
 import { Portrait } from "./portrait.tsx";
 
-const PRICE = 0.04;
+const PRICE = 0.05;
 const MAX_MARKED = 6;
 const PARALLEL = 3;
 const formatPrice = (value: number) => value.toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-type Photo = { blob: Blob; url: string };
+/** `sent` é a versão com a cara tapada, a única que sai do dispositivo. */
+type Photo = { url: string; hidden: HiddenFace; sent: Blob; sentUrl: string };
 type Result = { url?: string; busy?: boolean; error?: string };
 type Props = { haircuts: Omit<Haircut, "prompt">[] };
 
@@ -26,6 +29,7 @@ export function Simulator({ haircuts }: Props) {
   const [results, setResults] = useState<Record<string, Result>>({});
   const [viewing, setViewing] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [hiding, setHiding] = useState(false);
   const [split, setSplit] = useState(50);
   const file = useRef<HTMLInputElement>(null);
   const photoArea = useRef<HTMLElement>(null);
@@ -55,6 +59,7 @@ export function Simulator({ haircuts }: Props) {
     setSource(image);
     setError("");
     setStep("frame");
+    loadDetector().catch(() => {}); // Adianta a descarga; se falhar, usePhoto tenta de novo e avisa.
   }
 
   function chooseFile(event: ChangeEvent<HTMLInputElement>) {
@@ -63,12 +68,27 @@ export function Simulator({ haircuts }: Props) {
     if (chosen) void openPhoto(chosen);
   }
 
-  function usePhoto(blob: Blob) {
-    if (photo) URL.revokeObjectURL(photo.url);
+  async function usePhoto(blob: Blob) {
+    setHiding(true);
+    setError("");
+    let result: Awaited<ReturnType<typeof hide>>;
+    try {
+      result = await hide(blob);
+    } catch (error) {
+      if (!(error instanceof FaceError)) console.error(error);
+      setError(error instanceof FaceError ? error.message : "Não consegui tapar a cara nesta fotografia. Experimenta outra.");
+      return;
+    } finally {
+      setHiding(false);
+    }
+    if (photo) {
+      URL.revokeObjectURL(photo.url);
+      URL.revokeObjectURL(photo.sentUrl);
+    }
     Object.values(results).forEach(({ url }) => url && URL.revokeObjectURL(url));
     setResults({});
     setViewing(null);
-    setPhoto({ blob, url: URL.createObjectURL(blob) });
+    setPhoto({ ...result, url: URL.createObjectURL(blob), sentUrl: URL.createObjectURL(result.sent) });
     setStep("try");
   }
 
@@ -76,21 +96,21 @@ export function Simulator({ haircuts }: Props) {
     setMarked((current) => (current.includes(id) ? current.filter((other) => other !== id) : [...current, id]));
   }
 
-  async function simulate(id: string, blob: Blob) {
+  async function simulate(id: string, { sent, hidden }: Photo) {
     const save = (result: Result) => setResults((current) => ({ ...current, [id]: result }));
     try {
       const form = new FormData();
-      form.set("photo", blob, "photo.jpg");
+      form.set("photo", sent, "photo.jpg");
       form.set("haircut", id);
       const response = await fetch("/api/simulate", { method: "POST", body: form });
       if (response.ok) {
-        save({ url: URL.createObjectURL(await response.blob()) });
+        save({ url: URL.createObjectURL(await restore(hidden, await response.blob())) });
       } else {
         const reply = await response.json().catch(() => null);
         save({ error: reply?.error ?? "Algo falhou no servidor. Tenta de novo." });
       }
-    } catch {
-      save({ error: "Sem ligação ao servidor. Tenta de novo." });
+    } catch (error) {
+      save({ error: error instanceof FaceError ? error.message : "Sem ligação ao servidor. Tenta de novo." });
     }
   }
 
@@ -102,7 +122,7 @@ export function Simulator({ haircuts }: Props) {
     requestAnimationFrame(() => comparison.current?.scrollIntoView({ block: "start" }));
     const queue = [...ids];
     const work = async () => {
-      for (let id = queue.shift(); id; id = queue.shift()) await simulate(id, photo.blob);
+      for (let id = queue.shift(); id; id = queue.shift()) await simulate(id, photo);
     };
     await Promise.all(Array.from({ length: PARALLEL }, work));
   }
@@ -121,7 +141,16 @@ export function Simulator({ haircuts }: Props) {
       <section className="photo" ref={photoArea}>
         {step === "camera" && <Camera onPhoto={openPhoto} onClose={() => setStep(photo ? "try" : "start")} />}
         {step === "frame" && source && (
-          <Framer key={source.src} image={source} onDone={usePhoto} onCancel={() => setStep(photo ? "try" : "start")} />
+          <>
+            <Framer
+              key={source.src}
+              image={source}
+              busy={hiding}
+              onDone={usePhoto}
+              onCancel={() => { setError(""); setStep(photo ? "try" : "start"); }}
+            />
+            <p className="error" role="alert">{error}</p>
+          </>
         )}
         {(step === "start" || step === "try") && (
           <>
@@ -201,9 +230,16 @@ export function Simulator({ haircuts }: Props) {
         </button>
         {!photo && marked.length > 0 && <p className="hint">Falta a fotografia para poderes gerar os cortes.</p>}
         <p className="hint">
-          Usa só fotografias de adultos. A fotografia é enviada à OpenAI para criar os cortes. Esta aplicação não a guarda, e as imagens desaparecem
-          quando fechas a página.
+          Usa só fotografias de adultos. A cara é tapada neste dispositivo e só depois a fotografia segue para a OpenAI: vão o
+          cabelo, o contorno da cabeça, a roupa e o fundo. Esta aplicação não guarda nada, e as imagens desaparecem quando
+          fechas a página.
         </p>
+        {photo && (
+          <details>
+            <summary>Ver o que é enviado</summary>
+            <img src={photo.sentUrl} alt="A tua fotografia com a cara tapada" />
+          </details>
+        )}
       </section>
 
       {photo && compared.some((cut) => results[cut.id]) && (

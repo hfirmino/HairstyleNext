@@ -6,10 +6,10 @@ const WIDTH = 1024;
 const HEIGHT = 1536;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-type Props = { image: HTMLImageElement; onDone: (photo: Blob) => void; onCancel: () => void };
+type Props = { image: HTMLImageElement; busy: boolean; onDone: (photo: Blob) => void; onCancel: () => void };
 
 /** Enquadra a fotografia em 2:3. Só a parte dentro da moldura sai do dispositivo. */
-export function Framer({ image, onDone, onCancel }: Props) {
+export function Framer({ image, busy, onDone, onCancel }: Props) {
   const [zoom, setZoom] = useState(1);
   const [centre, setCentre] = useState({ x: 0.5, y: 0.5 });
   const drag = useRef<{ x: number; y: number } | null>(null);
@@ -72,11 +72,11 @@ export function Framer({ image, onDone, onCancel }: Props) {
           <input type="range" min="1" max="3" step="0.01" value={zoom} onChange={(e) => setZoom(Number(e.target.value))} />
         </label>
         <p className="hint">
-          Arrasta para centrar a cara, com o cabelo todo visível. Deixa de fora outras pessoas: só o que está na
-          moldura é enviado.
+          Arrasta para centrar a cara, com o cabelo todo visível. Se tens franja, afasta-a da testa.
+          Deixa de fora outras pessoas: o que está na moldura é enviado, com a tua cara tapada.
         </p>
-        <button className="primary" onClick={finish}>Usar este enquadramento</button>
-        <button onClick={onCancel}>Escolher outra</button>
+        <button className="primary" disabled={busy} onClick={finish}>{busy ? "A tapar a cara…" : "Usar este enquadramento"}</button>
+        <button disabled={busy} onClick={onCancel}>Escolher outra</button>
       </div>
     </>
   );
