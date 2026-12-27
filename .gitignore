@@ -1,0 +1,6 @@
+# Fotografias de pessoas e resultados nunca entram no repositório
+simulation-test/photos/
+simulation-test/results/
+__pycache__/
+*.pyc
+.env
