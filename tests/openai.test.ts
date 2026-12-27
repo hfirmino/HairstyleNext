@@ -15,13 +15,25 @@ afterEach(() => mock.restoreAll());
 
 test("envia a fotografia e o corte, e devolve a imagem", async () => {
   const fetched = answer({ data: [{ b64_json: Buffer.from("resultado").toString("base64") }] });
-  const image = await applyHaircut(photo, HAIRCUTS[0]);
+  const image = await applyHaircut(photo, HAIRCUTS[0], "hidden");
   assert.equal(image.toString(), "resultado");
   const [, init] = fetched.mock.calls[0].arguments as unknown as [string, RequestInit];
   const form = init.body as FormData;
   assert.equal(form.get("size"), "1024x1536");
   assert.ok(String(form.get("prompt")).includes(HAIRCUTS[0].prompt));
   assert.equal(await (form.get("image") as Blob).text(), "foto");
+});
+
+test("só pede à IA para manter a cara quando ela é enviada", async () => {
+  const promptFor = async (face: "hidden" | "visible") => {
+    const fetched = answer({ data: [{ b64_json: "AA==" }] });
+    await applyHaircut(photo, HAIRCUTS[0], face);
+    const [, init] = fetched.mock.calls[0].arguments as unknown as [string, RequestInit];
+    fetched.mock.restore();
+    return String((init.body as FormData).get("prompt"));
+  };
+  assert.match(await promptFor("hidden"), /face has been hidden/);
+  assert.match(await promptFor("visible"), /Keep the face, identity/);
 });
 
 test("explica os erros da OpenAI", async () => {
@@ -34,7 +46,7 @@ test("explica os erros da OpenAI", async () => {
   ];
   for (const [status, code, message] of cases) {
     answer({ error: { code } }, status);
-    await assert.rejects(applyHaircut(photo, HAIRCUTS[0]), (error) => error instanceof SimulationError && message.test(error.message));
+    await assert.rejects(applyHaircut(photo, HAIRCUTS[0], "hidden"), (error) => error instanceof SimulationError && message.test(error.message));
     mock.restoreAll();
     mock.method(console, "error", () => {});
   }

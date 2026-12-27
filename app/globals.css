@@ -89,12 +89,17 @@ legend { padding: 0 0 8px; font-weight: 700; }
 .options span { display: grid; place-items: center; min-height: 44px; padding: 6px 8px; border: 2px solid var(--line); border-radius: 8px; font-weight: 600; }
 .options input:checked + span { background: var(--ink); border-color: var(--ink); color: #fff; }
 .options input:focus-visible + span { outline: 3px solid var(--red); outline-offset: 2px; }
+.options:disabled { opacity: 0.55; }
 .cuts legend { font-size: 22px; }
 .cut { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 8px 4px; border-top: 1px solid var(--line); cursor: pointer; }
 .cut:has(input:disabled) { opacity: 0.55; cursor: default; }
 .cut input { flex: none; width: 22px; height: 22px; margin: 0; }
+.avatar { flex: none; width: 60px; border-radius: 8px; background: var(--ground); }
 .cut span { flex: 1; display: grid; }
 .cut em { color: var(--red); font-size: 15px; font-style: normal; font-weight: 600; }
+
+details img { display: block; width: 160px; margin-top: 10px; border-radius: 8px; }
+summary { min-height: 44px; align-content: center; font-weight: 600; cursor: pointer; }
 
 .comparison { display: grid; gap: 14px; scroll-margin-top: 16px; }
 h2 { margin: 0; font-size: 28px; line-height: 1.1; }

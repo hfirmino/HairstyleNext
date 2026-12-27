@@ -13,12 +13,25 @@ export class SimulationError extends Error {
   }
 }
 
-function buildPrompt(haircut: Haircut): string {
+/** "hidden": a cara chega tapada por uma forma lisa, que o browser usa depois para repor a original (ver face-mask.ts). */
+export type FaceMode = "hidden" | "visible";
+
+function buildPrompt(haircut: Haircut, face: FaceMode): string {
+  if (face === "visible") {
+    return (
+      `Edit this photo so the person has ${haircut.prompt}. Change only the hair on the head. ` +
+      "Keep the face, identity, apparent age, expression, skin tone, facial hair, body, clothing, background, " +
+      "camera angle and framing exactly the same. Keep the person's natural hair colour. " +
+      "Make the hairline, lighting and shadows look natural, like a real photograph."
+    );
+  }
   return (
-    `Edit this photo so the person has ${haircut.prompt}. Change only the hair on the head. ` +
-    "Keep the face, identity, apparent age, expression, skin tone, facial hair, body, clothing, background, " +
-    "camera angle and framing exactly the same. Keep the person's natural hair colour. " +
-    "Make the hairline, lighting and shadows look natural, like a real photograph."
+    "The photo shows a person whose whole face has been hidden for privacy behind a flat, featureless, single-colour shape. " +
+    `Give this person ${haircut.prompt}. Change only the hair on the head. ` +
+    "The flat shape stands exactly where the face, ears and beard are: keep it flat, featureless and the same colour, size " +
+    "and position, and do NOT draw eyes, nose, mouth, beard or glasses. The hair grows from the top edge of the shape, like " +
+    "a natural hairline, and may fall in front of the shape where the haircut requires it. Keep the body, clothing, " +
+    "background, camera angle and framing exactly the same. Keep the person's natural hair colour. Photorealistic hair, same lighting."
   );
 }
 
@@ -38,13 +51,13 @@ function explain(status: number, code: string | undefined): SimulationError {
   return new SimulationError("A OpenAI não conseguiu criar a imagem. Tenta de novo.", 502);
 }
 
-export async function applyHaircut(photo: Blob, haircut: Haircut): Promise<Buffer<ArrayBuffer>> {
+export async function applyHaircut(photo: Blob, haircut: Haircut, face: FaceMode): Promise<Buffer<ArrayBuffer>> {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new SimulationError("Falta configurar a OPENAI_API_KEY no servidor.", 500);
 
   const form = new FormData();
   form.set("model", process.env.OPENAI_IMAGE_MODEL || "gpt-image-2.6-sunburst");
-  form.set("prompt", buildPrompt(haircut));
+  form.set("prompt", buildPrompt(haircut, face));
   form.set("quality", "medium");
   form.set("size", SIZE);
   form.set("output_format", "jpeg");

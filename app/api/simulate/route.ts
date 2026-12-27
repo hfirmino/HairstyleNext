@@ -19,8 +19,10 @@ export async function POST(request: Request) {
   if (!(photo instanceof Blob) || photo.type !== "image/jpeg" || !photo.size || photo.size > MAX_PHOTO_BYTES) {
     return fail("A fotografia não é válida.", 400);
   }
+  const face = form?.get("face");
+  if (face !== "hidden" && face !== "visible") return fail("Recarrega a página e tenta de novo.", 400);
   try {
-    const image = await applyHaircut(photo, haircut);
+    const image = await applyHaircut(photo, haircut, face);
     return new Response(image, { headers: { "Content-Type": "image/jpeg", "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof SimulationError) return fail(error.message, error.status);
