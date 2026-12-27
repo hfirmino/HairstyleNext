@@ -4,6 +4,8 @@ import { type ChangeEvent, useRef, useState } from "react";
 import { FaceError, hide, loadDetector, restore } from "../lib/face.ts";
 import type { HiddenFace } from "../lib/face-mask.ts";
 import { AGES, type Age, GENDERS, type Gender, type Haircut, LENGTHS, type Length } from "../lib/haircuts.ts";
+import type { FaceMode } from "../lib/openai.ts";
+import { Avatar } from "./avatar.tsx";
 import { Camera } from "./camera.tsx";
 import { Framer } from "./framer.tsx";
 import { Portrait } from "./portrait.tsx";
@@ -13,9 +15,19 @@ const MAX_MARKED = 6;
 const PARALLEL = 3;
 const formatPrice = (value: number) => value.toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** `sent` é a versão com a cara tapada, a única que sai do dispositivo. */
-type Photo = { url: string; hidden: HiddenFace; sent: Blob; sentUrl: string };
+/** `covered` é a versão com a cara tapada; se não foi possível criá-la, `problem` explica porquê. */
+type Photo = {
+  blob: Blob;
+  url: string;
+  covered?: { hidden: HiddenFace; sent: Blob; url: string };
+  problem?: string;
+};
+const FACE_MODES: { id: FaceMode; name: string }[] = [
+  { id: "hidden", name: "Não enviar" },
+  { id: "visible", name: "Enviar" },
+];
 type Result = { url?: string; busy?: boolean; error?: string };
+const NO_RESULTS = { hidden: {}, visible: {} };
 type Props = { haircuts: Omit<Haircut, "prompt">[] };
 
 export function Simulator({ haircuts }: Props) {
@@ -26,7 +38,10 @@ export function Simulator({ haircuts }: Props) {
   const [length, setLength] = useState<Length | "todos">("todos");
   const [age, setAge] = useState<Age>("adulto");
   const [marked, setMarked] = useState<string[]>([]);
-  const [results, setResults] = useState<Record<string, Result>>({});
+  const [face, setFace] = useState<FaceMode>("hidden");
+  // Um conjunto de resultados por modo, para se poder mudar entre os dois sem perder o que já foi pago.
+  const [allResults, setAllResults] = useState<Record<FaceMode, Record<string, Result>>>(NO_RESULTS);
+  const results = allResults[face];
   const [viewing, setViewing] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [hiding, setHiding] = useState(false);
@@ -41,6 +56,7 @@ export function Simulator({ haircuts }: Props) {
   const compared = marked.map((id) => haircuts.find((cut) => cut.id === id)!);
   const pending = compared.filter((cut) => !results[cut.id]?.url);
   const busy = Object.values(results).some((result) => result.busy);
+  const blocked = face === "hidden" ? photo?.problem : undefined;
   const viewed = haircuts.find((cut) => cut.id === viewing);
   const viewedUrl = viewed && results[viewed.id]?.url;
 
@@ -71,24 +87,23 @@ export function Simulator({ haircuts }: Props) {
   async function usePhoto(blob: Blob) {
     setHiding(true);
     setError("");
-    let result: Awaited<ReturnType<typeof hide>>;
+    const next: Photo = { blob, url: URL.createObjectURL(blob) };
     try {
-      result = await hide(blob);
+      const { hidden, sent } = await hide(blob);
+      next.covered = { hidden, sent, url: URL.createObjectURL(sent) };
     } catch (error) {
       if (!(error instanceof FaceError)) console.error(error);
-      setError(error instanceof FaceError ? error.message : "Não consegui tapar a cara nesta fotografia. Experimenta outra.");
-      return;
-    } finally {
-      setHiding(false);
+      next.problem = error instanceof FaceError ? error.message : "Não consegui tapar a cara nesta fotografia. Experimenta outra.";
     }
+    setHiding(false);
     if (photo) {
       URL.revokeObjectURL(photo.url);
-      URL.revokeObjectURL(photo.sentUrl);
+      if (photo.covered) URL.revokeObjectURL(photo.covered.url);
     }
-    Object.values(results).forEach(({ url }) => url && URL.revokeObjectURL(url));
-    setResults({});
+    Object.values(allResults).forEach((set) => Object.values(set).forEach(({ url }) => url && URL.revokeObjectURL(url)));
+    setAllResults(NO_RESULTS);
     setViewing(null);
-    setPhoto({ ...result, url: URL.createObjectURL(blob), sentUrl: URL.createObjectURL(result.sent) });
+    setPhoto(next);
     setStep("try");
   }
 
@@ -96,15 +111,25 @@ export function Simulator({ haircuts }: Props) {
     setMarked((current) => (current.includes(id) ? current.filter((other) => other !== id) : [...current, id]));
   }
 
-  async function simulate(id: string, { sent, hidden }: Photo) {
-    const save = (result: Result) => setResults((current) => ({ ...current, [id]: result }));
+  function saveResults(changes: Record<string, Result>) {
+    setAllResults((current) => ({ ...current, [face]: { ...current[face], ...changes } }));
+  }
+
+  async function simulate(id: string, { blob, covered }: Photo) {
+    const save = (result: Result) => saveResults({ [id]: result });
+    // A fotografia com a cara à vista só segue se a pessoa o escolheu.
+    const sent = face === "visible" ? blob : covered?.sent;
+    if (!sent) return;
     try {
       const form = new FormData();
       form.set("photo", sent, "photo.jpg");
+      form.set("face", face);
       form.set("haircut", id);
       const response = await fetch("/api/simulate", { method: "POST", body: form });
       if (response.ok) {
-        save({ url: URL.createObjectURL(await restore(hidden, await response.blob())) });
+        const image = await response.blob();
+        const final = face === "hidden" && covered ? await restore(covered.hidden, image) : image;
+        save({ url: URL.createObjectURL(final) });
       } else {
         const reply = await response.json().catch(() => null);
         save({ error: reply?.error ?? "Algo falhou no servidor. Tenta de novo." });
@@ -115,10 +140,10 @@ export function Simulator({ haircuts }: Props) {
   }
 
   async function generate(ids: string[]) {
-    if (!photo) return;
+    if (!photo || blocked) return;
     for (const id of ids) if (results[id]?.url) URL.revokeObjectURL(results[id].url);
     if (viewing && ids.includes(viewing)) setViewing(null);
-    setResults((current) => ({ ...current, ...Object.fromEntries(ids.map((id) => [id, { busy: true }])) }));
+    saveResults(Object.fromEntries(ids.map((id) => [id, { busy: true }])));
     requestAnimationFrame(() => comparison.current?.scrollIntoView({ block: "start" }));
     const queue = [...ids];
     const work = async () => {
@@ -141,16 +166,13 @@ export function Simulator({ haircuts }: Props) {
       <section className="photo" ref={photoArea}>
         {step === "camera" && <Camera onPhoto={openPhoto} onClose={() => setStep(photo ? "try" : "start")} />}
         {step === "frame" && source && (
-          <>
-            <Framer
-              key={source.src}
-              image={source}
-              busy={hiding}
-              onDone={usePhoto}
-              onCancel={() => { setError(""); setStep(photo ? "try" : "start"); }}
-            />
-            <p className="error" role="alert">{error}</p>
-          </>
+          <Framer
+            key={source.src}
+            image={source}
+            busy={hiding}
+            onDone={usePhoto}
+            onCancel={() => setStep(photo ? "try" : "start")}
+          />
         )}
         {(step === "start" || step === "try") && (
           <>
@@ -192,6 +214,13 @@ export function Simulator({ haircuts }: Props) {
         <Options label="Para" options={GENDERS} value={gender} onChange={setGender} />
         <Options label="Idade" options={AGES} value={age} onChange={setAge} />
         <Options label="Tamanho" options={[{ id: "todos", name: "Todos" }, ...LENGTHS]} value={length} onChange={setLength} />
+        <Options label="A tua cara" options={FACE_MODES} value={face} onChange={setFace} disabled={busy} />
+        <p className="hint">
+          {face === "hidden"
+            ? "A cara é tapada neste dispositivo antes do envio e reposta no fim. Seguem para a OpenAI o cabelo, o contorno da cabeça, a roupa e o fundo."
+            : "A fotografia segue para a OpenAI com a cara à vista. O encaixe do cabelo pode ficar mais natural, mas a IA pode mudar um pouco a cara."}
+        </p>
+        {blocked && <p className="error" role="alert">{blocked}</p>}
         <fieldset className="cuts" disabled={busy}>
           <legend>Marca os cortes a comparar</legend>
           <div className="list">
@@ -203,6 +232,7 @@ export function Simulator({ haircuts }: Props) {
                   disabled={!marked.includes(cut.id) && marked.length >= MAX_MARKED}
                   onChange={() => toggle(cut.id)}
                 />
+                <Avatar id={cut.id} />
                 <span>
                   <strong>{cut.name}</strong>
                   <small>{cut.detail}</small>
@@ -218,7 +248,7 @@ export function Simulator({ haircuts }: Props) {
         <button
           className="primary"
           onClick={() => generate(pending.map((cut) => cut.id))}
-          disabled={busy || !pending.length || step !== "try"}
+          disabled={busy || !pending.length || step !== "try" || !!blocked}
         >
           {busy
             ? "A cortar…"
@@ -230,14 +260,12 @@ export function Simulator({ haircuts }: Props) {
         </button>
         {!photo && marked.length > 0 && <p className="hint">Falta a fotografia para poderes gerar os cortes.</p>}
         <p className="hint">
-          Usa só fotografias de adultos. A cara é tapada neste dispositivo e só depois a fotografia segue para a OpenAI: vão o
-          cabelo, o contorno da cabeça, a roupa e o fundo. Esta aplicação não guarda nada, e as imagens desaparecem quando
-          fechas a página.
+          Usa só fotografias de adultos. Esta aplicação não guarda nada, e as imagens desaparecem quando fechas a página.
         </p>
-        {photo && (
+        {photo && !blocked && (
           <details>
             <summary>Ver o que é enviado</summary>
-            <img src={photo.sentUrl} alt="A tua fotografia com a cara tapada" />
+            <img src={face === "hidden" ? photo.covered?.url : photo.url} alt="Imagem enviada à OpenAI" />
           </details>
         )}
       </section>
@@ -285,11 +313,12 @@ type OptionsProps<T extends string> = {
   options: { id: T; name: string }[];
   value: T;
   onChange: (value: T) => void;
+  disabled?: boolean;
 };
 
-function Options<T extends string>({ label, options, value, onChange }: OptionsProps<T>) {
+function Options<T extends string>({ label, options, value, onChange, disabled }: OptionsProps<T>) {
   return (
-    <fieldset className="options">
+    <fieldset className="options" disabled={disabled}>
       <legend>{label}</legend>
       {options.map((option) => (
         <label key={option.id}>

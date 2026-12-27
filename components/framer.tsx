@@ -73,7 +73,7 @@ export function Framer({ image, busy, onDone, onCancel }: Props) {
         </label>
         <p className="hint">
           Arrasta para centrar a cara, com o cabelo todo visível. Se tens franja, afasta-a da testa.
-          Deixa de fora outras pessoas: o que está na moldura é enviado, com a tua cara tapada.
+          Deixa de fora outras pessoas: só o que está na moldura pode ser enviado.
         </p>
         <button className="primary" disabled={busy} onClick={finish}>{busy ? "A tapar a cara…" : "Usar este enquadramento"}</button>
         <button disabled={busy} onClick={onCancel}>Escolher outra</button>
