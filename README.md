@@ -1,6 +1,6 @@
 # Simulador de cortes
 
-Aplicação web para PC e telemóvel: carregas ou tiras uma fotografia, escolhes um corte e comparas o antes e o depois. A imagem é criada pela OpenAI, por cerca de 0,04 $ cada.
+Aplicação web para PC e telemóvel: carregas ou tiras uma fotografia, filtras os cortes por homem ou mulher, idade e tamanho, marcas até 6 e vê-los lado a lado na tua cara. A imagem é criada pela OpenAI, por cerca de 0,04 $ cada.
 
 ## Correr no computador
 
@@ -19,6 +19,8 @@ Funciona em qualquer alojamento de Next.js. Define lá as mesmas duas variáveis
 ## Privacidade
 
 Só a parte enquadrada da fotografia é enviada à OpenAI, através do servidor. A aplicação não guarda fotografias nem resultados.
+
+Usa só fotografias de adultos. A OpenAI [não permite tratar dados de menores de 13 anos](https://developers.openai.com/api/docs/guides/safety-checks/under-18-api-guidance.md) sem um acordo de retenção zero de dados.
 
 ## Verificar
 
