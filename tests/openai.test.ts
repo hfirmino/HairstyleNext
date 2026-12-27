@@ -36,6 +36,17 @@ test("só pede à IA para manter a cara quando ela é enviada", async () => {
   assert.match(await promptFor("visible"), /Keep the face, identity/);
 });
 
+test("junta o exemplo como segunda imagem e pede só o corte", async () => {
+  const fetched = answer({ data: [{ b64_json: "AA==" }] });
+  await applyHaircut(photo, { example: new Blob(["cabelo"], { type: "image/jpeg" }) }, "hidden");
+  const [, init] = fetched.mock.calls[0].arguments as unknown as [string, RequestInit];
+  const form = init.body as FormData;
+  const images = await Promise.all(form.getAll("image[]").map((image) => (image as Blob).text()));
+  assert.deepEqual(images, ["foto", "cabelo"]);
+  assert.equal(form.get("image"), null);
+  assert.match(String(form.get("prompt")), /haircut shown in the second image.*not its hair colour/s);
+});
+
 test("explica os erros da OpenAI", async () => {
   const cases: [number, string, RegExp][] = [
     [429, "insufficient_quota", /créditos/],

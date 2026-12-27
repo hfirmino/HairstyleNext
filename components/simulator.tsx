@@ -1,7 +1,7 @@
 "use client";
 
 import { type ChangeEvent, useRef, useState } from "react";
-import { FaceError, hide, loadDetector, restore } from "../lib/face.ts";
+import { FaceError, hide, isolate, loadDetector, restore } from "../lib/face.ts";
 import type { HiddenFace } from "../lib/face-mask.ts";
 import { AGES, type Age, GENDERS, type Gender, type Haircut, LENGTHS, type Length } from "../lib/haircuts.ts";
 import type { FaceMode } from "../lib/openai.ts";
@@ -11,6 +11,8 @@ import { Framer } from "./framer.tsx";
 import { Portrait } from "./portrait.tsx";
 
 const PRICE = 0.05;
+/** Os exemplos custam mais porque seguem duas imagens. */
+const EXAMPLE_PRICE = 0.06;
 const MAX_MARKED = 6;
 const PARALLEL = 3;
 const formatPrice = (value: number) => value.toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -26,9 +28,34 @@ const FACE_MODES: { id: FaceMode; name: string }[] = [
   { id: "hidden", name: "Não enviar" },
   { id: "visible", name: "Enviar" },
 ];
+/** Fotografia com um corte de exemplo. `sent` só tem o cabelo; se não foi possível isolá-lo, `problem` explica porquê. */
+type Example = {
+  id: string;
+  name: string;
+  image: HTMLImageElement;
+  /** Miniatura: a fotografia, ou só a parte enquadrada. */
+  url: string;
+  busy?: boolean;
+  sent?: { blob: Blob; url: string };
+  problem?: string;
+};
+const MAX_EXAMPLES = 6;
 type Result = { url?: string; busy?: boolean; error?: string };
 const NO_RESULTS = { hidden: {}, visible: {} };
 type Props = { haircuts: Omit<Haircut, "prompt">[] };
+
+/** Abre uma fotografia escolhida pela pessoa; falha se o browser não conhecer o formato. */
+async function decode(blob: Blob): Promise<HTMLImageElement> {
+  const image = new Image();
+  image.src = URL.createObjectURL(blob);
+  try {
+    await image.decode();
+    return image;
+  } catch (error) {
+    URL.revokeObjectURL(image.src);
+    throw error;
+  }
+}
 
 export function Simulator({ haircuts }: Props) {
   const [step, setStep] = useState<"start" | "camera" | "frame" | "try">("start");
@@ -37,6 +64,10 @@ export function Simulator({ haircuts }: Props) {
   const [gender, setGender] = useState<Gender>("homem");
   const [length, setLength] = useState<Length | "todos">("todos");
   const [age, setAge] = useState<Age>("adulto");
+  const [examples, setExamples] = useState<Example[]>([]);
+  const [examplesError, setExamplesError] = useState("");
+  /** Exemplo que está a ser enquadrado, em vez da fotografia da pessoa. */
+  const [framed, setFramed] = useState<Example | null>(null);
   const [marked, setMarked] = useState<string[]>([]);
   const [face, setFace] = useState<FaceMode>("hidden");
   // Um conjunto de resultados por modo, para se poder mudar entre os dois sem perder o que já foi pago.
@@ -47,26 +78,28 @@ export function Simulator({ haircuts }: Props) {
   const [hiding, setHiding] = useState(false);
   const [split, setSplit] = useState(50);
   const file = useRef<HTMLInputElement>(null);
+  const exampleFiles = useRef<HTMLInputElement>(null);
+  const examplesMade = useRef(0);
   const photoArea = useRef<HTMLElement>(null);
   const comparison = useRef<HTMLElement>(null);
 
   const visible = haircuts.filter(
     (cut) => cut.gender === gender && cut.ages.includes(age) && (length === "todos" || cut.length === length),
   );
-  const compared = marked.map((id) => haircuts.find((cut) => cut.id === id)!);
+  const cuts: { id: string; name: string }[] = [...haircuts, ...examples];
+  const compared = marked.map((id) => cuts.find((cut) => cut.id === id)!);
   const pending = compared.filter((cut) => !results[cut.id]?.url);
+  const cost = pending.reduce((sum, cut) => sum + (examples.some(({ id }) => id === cut.id) ? EXAMPLE_PRICE : PRICE), 0);
   const busy = Object.values(results).some((result) => result.busy);
   const blocked = face === "hidden" ? photo?.problem : undefined;
-  const viewed = haircuts.find((cut) => cut.id === viewing);
+  const viewed = cuts.find((cut) => cut.id === viewing);
   const viewedUrl = viewed && results[viewed.id]?.url;
 
   async function openPhoto(blob: Blob) {
-    const image = new Image();
-    image.src = URL.createObjectURL(blob);
+    let image: HTMLImageElement;
     try {
-      await image.decode();
+      image = await decode(blob);
     } catch {
-      URL.revokeObjectURL(image.src);
       setError("Não consegui abrir essa fotografia. Usa um ficheiro JPG ou PNG.");
       setStep(photo ? "try" : "start");
       return;
@@ -107,6 +140,84 @@ export function Simulator({ haircuts }: Props) {
     setStep("try");
   }
 
+  function updateExample(id: string, changes: Partial<Example>) {
+    setExamples((current) => current.map((example) => (example.id === id ? { ...example, ...changes } : example)));
+  }
+
+  /** Isola o cabelo do exemplo neste dispositivo e, se conseguir, marca-o para comparar. */
+  async function prepareExample(id: string, blob: Blob) {
+    updateExample(id, { busy: true, problem: undefined, sent: undefined });
+    try {
+      const sent = await isolate(blob);
+      updateExample(id, { busy: false, sent: { blob: sent, url: URL.createObjectURL(sent) } });
+      setMarked((current) => (current.includes(id) || current.length >= MAX_MARKED ? current : [...current, id]));
+    } catch (error) {
+      if (!(error instanceof FaceError)) console.error(error);
+      const problem = error instanceof FaceError ? error.message : "Não consegui preparar esta fotografia. Experimenta outra.";
+      updateExample(id, { busy: false, problem });
+    }
+  }
+
+  async function chooseExamples(event: ChangeEvent<HTMLInputElement>) {
+    const chosen = [...(event.target.files ?? [])];
+    event.target.value = "";
+    const room = MAX_EXAMPLES - examples.length;
+    const problems = chosen.length > room ? [`Só cabem ${MAX_EXAMPLES} exemplos. Tira algum para juntares outro.`] : [];
+    const added: { example: Example; blob: Blob }[] = [];
+    for (const blob of chosen.slice(0, room)) {
+      try {
+        const image = await decode(blob);
+        const number = ++examplesMade.current;
+        added.push({ blob, example: { id: `exemplo-${number}`, name: `Exemplo ${number}`, image, url: image.src, busy: true } });
+      } catch {
+        problems.push(`Não consegui abrir "${blob.name}". Usa um ficheiro JPG ou PNG.`);
+      }
+    }
+    setExamplesError(problems.join(" "));
+    setExamples((current) => [...current, ...added.map(({ example }) => example)]);
+    for (const { example, blob } of added) await prepareExample(example.id, blob);
+  }
+
+  /** Esquece os resultados de um exemplo e desmarca-o, porque o corte mudou ou foi tirado. */
+  function forgetExample(example: Example) {
+    if (example.sent) URL.revokeObjectURL(example.sent.url);
+    if (example.url !== example.image.src) URL.revokeObjectURL(example.url);
+    Object.values(allResults).forEach(({ [example.id]: result }) => result?.url && URL.revokeObjectURL(result.url));
+    setAllResults((current) => {
+      const { [example.id]: _hidden, ...hidden } = current.hidden;
+      const { [example.id]: _visible, ...visible } = current.visible;
+      return { hidden, visible };
+    });
+    setMarked((current) => current.filter((id) => id !== example.id));
+    if (viewing === example.id) setViewing(null);
+  }
+
+  function removeExample(example: Example) {
+    forgetExample(example);
+    URL.revokeObjectURL(example.image.src);
+    setExamples((current) => current.filter(({ id }) => id !== example.id));
+    setExamplesError("");
+  }
+
+  function frameExample(example: Example) {
+    setFramed(example);
+    setStep("frame");
+    requestAnimationFrame(() => photoArea.current?.scrollIntoView({ block: "start" }));
+  }
+
+  function closeFramer() {
+    setFramed(null);
+    setStep(photo ? "try" : "start");
+  }
+
+  function useFrame(blob: Blob) {
+    if (!framed) return void usePhoto(blob);
+    forgetExample(framed);
+    updateExample(framed.id, { url: URL.createObjectURL(blob) });
+    void prepareExample(framed.id, blob);
+    closeFramer();
+  }
+
   function toggle(id: string) {
     setMarked((current) => (current.includes(id) ? current.filter((other) => other !== id) : [...current, id]));
   }
@@ -120,11 +231,13 @@ export function Simulator({ haircuts }: Props) {
     // A fotografia com a cara à vista só segue se a pessoa o escolheu.
     const sent = face === "visible" ? blob : covered?.sent;
     if (!sent) return;
+    const example = examples.find((other) => other.id === id);
     try {
       const form = new FormData();
       form.set("photo", sent, "photo.jpg");
       form.set("face", face);
-      form.set("haircut", id);
+      if (example?.sent) form.set("example", example.sent.blob, "example.jpg");
+      else form.set("haircut", id);
       const response = await fetch("/api/simulate", { method: "POST", body: form });
       if (response.ok) {
         const image = await response.blob();
@@ -162,17 +275,31 @@ export function Simulator({ haircuts }: Props) {
     <main className="simulator">
       <h1>Simulador de cortes</h1>
       <input ref={file} type="file" accept="image/*" hidden onChange={chooseFile} aria-label="Fotografia" />
+      <input
+        ref={exampleFiles}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={chooseExamples}
+        aria-label="Fotografias de exemplo"
+      />
 
       <section className="photo" ref={photoArea}>
         {step === "camera" && <Camera onPhoto={openPhoto} onClose={() => setStep(photo ? "try" : "start")} />}
-        {step === "frame" && source && (
+        {step === "frame" && (framed || source) && (
           <Framer
-            key={source.src}
-            image={source}
-            busy={hiding}
-            onDone={usePhoto}
-            onCancel={() => setStep(photo ? "try" : "start")}
-          />
+            key={(framed?.image ?? source!).src}
+            image={framed?.image ?? source!}
+            busy={hiding && "A tapar a cara…"}
+            onDone={useFrame}
+            onCancel={closeFramer}
+          >
+            {framed
+              ? "Enquadra a pessoa que tem o corte, com o cabelo todo visível, e deixa as outras de fora."
+              : "Arrasta para centrar a cara, com o cabelo todo visível. Se tens franja, afasta-a da testa. " +
+                "Deixa de fora outras pessoas: só o que está na moldura pode ser enviado."}
+          </Framer>
         )}
         {(step === "start" || step === "try") && (
           <>
@@ -211,6 +338,44 @@ export function Simulator({ haircuts }: Props) {
       </section>
 
       <section className="choice">
+        <fieldset className="cuts" disabled={busy || step === "frame"}>
+          <legend>Cortes das tuas fotografias</legend>
+          <p className="hint">
+            Viste um corte de que gostas? Carrega uma ou mais fotografias. Só o cabelo segue para a OpenAI: a cara, a roupa e
+            o fundo são tirados neste dispositivo.
+          </p>
+          {examples.map((example) => (
+            <div key={example.id} className="example">
+              <label className="cut">
+                <input
+                  type="checkbox"
+                  checked={marked.includes(example.id)}
+                  disabled={!example.sent || (!marked.includes(example.id) && marked.length >= MAX_MARKED)}
+                  onChange={() => toggle(example.id)}
+                />
+                <img src={example.url} alt="" />
+                <span>
+                  <strong>{example.name}</strong>
+                  {example.busy && <small role="status">A isolar o cabelo…</small>}
+                  {example.problem && <small className="error" role="alert">{example.problem}</small>}
+                </span>
+                {results[example.id]?.url && <em>Feito</em>}
+              </label>
+              <div className="card-actions">
+                <button disabled={example.busy} onClick={() => frameExample(example)} aria-label={`Enquadrar ${example.name}`}>
+                  Enquadrar
+                </button>
+                <button disabled={example.busy} onClick={() => removeExample(example)} aria-label={`Apagar ${example.name}`}>
+                  Apagar
+                </button>
+              </div>
+            </div>
+          ))}
+          <button disabled={examples.length >= MAX_EXAMPLES} onClick={() => exampleFiles.current?.click()}>
+            Carregar exemplos
+          </button>
+          <p className="error" role="alert">{examplesError}</p>
+        </fieldset>
         <Options label="Para" options={GENDERS} value={gender} onChange={setGender} />
         <Options label="Idade" options={AGES} value={age} onChange={setAge} />
         <Options label="Tamanho" options={[{ id: "todos", name: "Todos" }, ...LENGTHS]} value={length} onChange={setLength} />
@@ -222,7 +387,7 @@ export function Simulator({ haircuts }: Props) {
         </p>
         {blocked && <p className="error" role="alert">{blocked}</p>}
         <fieldset className="cuts" disabled={busy}>
-          <legend>Marca os cortes a comparar</legend>
+          <legend>Cortes do catálogo</legend>
           <div className="list">
             {visible.map((cut) => (
               <label key={cut.id} className="cut">
@@ -253,19 +418,32 @@ export function Simulator({ haircuts }: Props) {
           {busy
             ? "A cortar…"
             : pending.length
-              ? `Gerar ${pending.length} ${pending.length === 1 ? "corte" : "cortes"} (cerca de ${formatPrice(pending.length * PRICE)} $)`
+              ? `Gerar ${pending.length} ${pending.length === 1 ? "corte" : "cortes"} (cerca de ${formatPrice(cost)} $)`
               : marked.length
                 ? "Cortes prontos"
                 : "Marca pelo menos um corte"}
         </button>
         {!photo && marked.length > 0 && <p className="hint">Falta a fotografia para poderes gerar os cortes.</p>}
         <p className="hint">
-          Usa só fotografias de adultos. Esta aplicação não guarda nada, e as imagens desaparecem quando fechas a página.
+          Usa só fotografias de adultos, também nos exemplos. Esta aplicação não guarda nada, e as imagens desaparecem quando fechas a página.
         </p>
-        {photo && !blocked && (
+        {((photo && !blocked) || examples.some((example) => example.sent)) && (
           <details>
             <summary>Ver o que é enviado</summary>
-            <img src={face === "hidden" ? photo.covered?.url : photo.url} alt="Imagem enviada à OpenAI" />
+            <div className="sent">
+              {photo && !blocked && (
+                <figure>
+                  <img src={face === "hidden" ? photo.covered?.url : photo.url} alt="" />
+                  <figcaption>A tua fotografia</figcaption>
+                </figure>
+              )}
+              {examples.map(({ id, name, sent }) => sent && (
+                <figure key={id}>
+                  <img src={sent.url} alt="" />
+                  <figcaption>{name}</figcaption>
+                </figure>
+              ))}
+            </div>
           </details>
         )}
       </section>

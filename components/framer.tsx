@@ -1,15 +1,15 @@
 "use client";
 
-import { type PointerEvent, useRef, useState } from "react";
+import { type PointerEvent, type ReactNode, useRef, useState } from "react";
 
 const WIDTH = 1024;
 const HEIGHT = 1536;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-type Props = { image: HTMLImageElement; busy: boolean; onDone: (photo: Blob) => void; onCancel: () => void };
+type Props = { image: HTMLImageElement; busy: string | false; children: ReactNode; onDone: (photo: Blob) => void; onCancel: () => void };
 
 /** Enquadra a fotografia em 2:3. Só a parte dentro da moldura sai do dispositivo. */
-export function Framer({ image, busy, onDone, onCancel }: Props) {
+export function Framer({ image, busy, children, onDone, onCancel }: Props) {
   const [zoom, setZoom] = useState(1);
   const [centre, setCentre] = useState({ x: 0.5, y: 0.5 });
   const drag = useRef<{ x: number; y: number } | null>(null);
@@ -56,7 +56,7 @@ export function Framer({ image, busy, onDone, onCancel }: Props) {
       >
         <img
           src={image.src}
-          alt="A tua fotografia"
+          alt="Fotografia a enquadrar"
           draggable={false}
           style={{
             left: `${left * 100}%`,
@@ -71,12 +71,9 @@ export function Framer({ image, busy, onDone, onCancel }: Props) {
           Aproximar
           <input type="range" min="1" max="3" step="0.01" value={zoom} onChange={(e) => setZoom(Number(e.target.value))} />
         </label>
-        <p className="hint">
-          Arrasta para centrar a cara, com o cabelo todo visível. Se tens franja, afasta-a da testa.
-          Deixa de fora outras pessoas: só o que está na moldura pode ser enviado.
-        </p>
-        <button className="primary" disabled={busy} onClick={finish}>{busy ? "A tapar a cara…" : "Usar este enquadramento"}</button>
-        <button disabled={busy} onClick={onCancel}>Escolher outra</button>
+        <p className="hint">{children}</p>
+        <button className="primary" disabled={!!busy} onClick={finish}>{busy || "Usar este enquadramento"}</button>
+        <button disabled={!!busy} onClick={onCancel}>Cancelar</button>
       </div>
     </>
   );
