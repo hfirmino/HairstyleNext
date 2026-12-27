@@ -96,6 +96,7 @@ legend { padding: 0 0 8px; font-weight: 700; }
 .cut input { flex: none; width: 22px; height: 22px; margin: 0; }
 .avatar { flex: none; width: 60px; border-radius: 8px; background: var(--ground); }
 .example { padding-bottom: 12px; }
+.example .cut:has(.error) { opacity: 1; }
 .cut img { flex: none; width: 60px; aspect-ratio: 4 / 5; border-radius: 8px; object-fit: cover; }
 .example ~ button { margin-top: 4px; }
 .cuts > .hint + button { margin-top: 12px; }
