@@ -376,20 +376,18 @@ export function restoreFace(hidden: HiddenFace, result: Pixels): Pixels | null {
   // Reflecte o que está logo a seguir à margem da forma, para o cabelo continuar com madeixas e não com um borrão.
   const nearest = new Int32Array(n);
   distanceTo(known, w, h, nearest);
-  const mirrored = (plane: Plane, x: number, y: number) => {
-    const i = y * w + x;
-    const px = nearest[i] % w;
-    const py = Math.floor(nearest[i] / w);
-    const mx = Math.min(w - 1, Math.max(0, Math.round(px + (px - x) * 0.35)));
-    const my = Math.min(h - 1, Math.max(0, Math.round(py + (py - y) * 0.35)));
-    const j = my * w + mx;
-    return known[j] ? plane[j] : plane[nearest[i]];
-  };
-  const filled = generated.map((plane) => {
-    const out = new Float32Array(n);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[y * w + x] = mirrored(plane, x, y);
-    return blur(out, w, h, 1);
-  });
+  const mirror = new Int32Array(n);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      const px = nearest[i] % w;
+      const py = Math.floor(nearest[i] / w);
+      const mx = Math.min(w - 1, Math.max(0, Math.round(px + (px - x) * 0.35)));
+      const my = Math.min(h - 1, Math.max(0, Math.round(py + (py - y) * 0.35)));
+      const j = my * w + mx;
+      mirror[i] = known[j] ? j : nearest[i];
+    }
+  }
 
   const off = flatDistance.map((d) => (d > 6 * unit ? 1 : 0));
   const difference = new Float32Array(n);
@@ -399,12 +397,17 @@ export function restoreFace(hidden: HiddenFace, result: Pixels): Pixels | null {
   }
   const [same] = spread([difference], off, w, h, [14 * unit, 60 * unit]);
 
+  // Onde o ponto reflectido é fundo que a IA não mudou, o que falta é o fundo da fotografia, e não outra cópia do cabelo.
+  const background = blur(new Float32Array(n).map((_, i) => difference[mirror[i]]), w, h, 2);
+  const filled = generated.map((plane) => blur(plane.map((_, i) => plane[mirror[i]]), w, h, 1));
+
   const data = new Uint8ClampedArray(result.data);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
       const j = ((y + top) * result.width + x + left) * 4;
       const unchanged = clamp01((same[i] - 0.65) / 0.2);
+      const keep = Math.max(unchanged, background[i]);
       const loose = clamp01((3 * unit + 4 - faceDistance[i]) / 8);
       const tight = clamp01((5 - 6 * unit - faceDistance[i]) / 10);
       const own = loose * unchanged + tight * (1 - unchanged);
@@ -416,7 +419,7 @@ export function restoreFace(hidden: HiddenFace, result: Pixels): Pixels | null {
       const edge = clamp01((9 * unit - flatDistance[i]) / 3) * level * clamp01((faceDistance[i] + 15 * unit) / 4);
       for (let c = 0; c < 3; c++) {
         const front = generated[c][i] + share[i] * (plate[c][i] - key[c]);
-        const back = original[c][i] * unchanged + filled[c][i] * (1 - unchanged);
+        const back = original[c][i] * keep + filled[c][i] * (1 - keep);
         const side = original[c][i] * own + back * (1 - own);
         data[j + c] = front * (1 - edge) + side * edge;
       }
