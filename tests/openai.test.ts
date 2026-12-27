@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, mock, test } from "node:test";
+import { HAIRCUTS } from "../lib/haircuts.ts";
+import { SimulationError, applyHaircut } from "../lib/openai.ts";
+
+const photo = new Blob(["foto"], { type: "image/jpeg" });
+const answer = (body: unknown, status = 200) =>
+  mock.method(globalThis, "fetch", async () => Response.json(body, { status }));
+
+beforeEach(() => {
+  process.env.OPENAI_API_KEY = "chave-de-teste";
+  mock.method(console, "error", () => {});
+});
+afterEach(() => mock.restoreAll());
+
+test("envia a fotografia e o corte, e devolve a imagem", async () => {
+  const fetched = answer({ data: [{ b64_json: Buffer.from("resultado").toString("base64") }] });
+  const image = await applyHaircut(photo, HAIRCUTS[0]);
+  assert.equal(image.toString(), "resultado");
+  const [, init] = fetched.mock.calls[0].arguments as unknown as [string, RequestInit];
+  const form = init.body as FormData;
+  assert.equal(form.get("size"), "1024x1536");
+  assert.ok(String(form.get("prompt")).includes(HAIRCUTS[0].prompt));
+  assert.equal(await (form.get("image") as Blob).text(), "foto");
+});
+
+test("explica os erros da OpenAI", async () => {
+  const cases: [number, string, RegExp][] = [
+    [429, "insufficient_quota", /créditos/],
+    [429, "rate_limit_exceeded", /minuto/],
+    [400, "moderation_blocked", /recusou esta fotografia/],
+    [401, "invalid_api_key", /chave/],
+    [500, "server_error", /Tenta de novo/],
+  ];
+  for (const [status, code, message] of cases) {
+    answer({ error: { code } }, status);
+    await assert.rejects(applyHaircut(photo, HAIRCUTS[0]), (error) => error instanceof SimulationError && message.test(error.message));
+    mock.restoreAll();
+    mock.method(console, "error", () => {});
+  }
+});
